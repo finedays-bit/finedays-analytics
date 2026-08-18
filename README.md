@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 파인데이즈 매출 분석기
 
-## Getting Started
+POS에서 뽑은 매출 상세를 올리면 주간·월간 리포트가 나온다. 문구(MD)와 브런치(FNB)가 각각 다른 리포트를 쓴다.
 
-First, run the development server:
+기획 원본: `~/do-better-workspace-v2/10-projects/15-파인데이즈-매출분석기/webapp-prd.md`
+
+## 돌리기
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+nvm use          # .nvmrc = 22. 기본 node 가 18이라 그냥 실행하면 안 돈다
+npm install
+npm run dev      # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+첫 실행에는 **샘플 데이터**가 깔린다. 화면 맨 위에 샘플이라고 계속 뜨고, `/uploads`에서 지울 수 있다.
+상품명·브랜드는 전부 지어낸 것이다 — 실제 작가·거래처 이름을 쓰면 몇 주 뒤 실적으로 오해된다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run typecheck && npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 화면
 
-## Learn More
+| 경로 | 무엇 |
+|---|---|
+| `/md` · `/fnb` | 대시보드 |
+| `/md/week` | 주간 리포트 (주 선택 가능) |
+| `/md/month` | 월간 리포트 (달 선택 가능) |
+| `/md/products` | 상품 전체 표 |
+| `/md/customers` | 소비형태 — 시간대·객단가·장바구니·연관구매·재구매 |
+| `/upload` | POS 엑셀 → 열 맞추기 → 확인 → 저장 |
+| `/uploads` | 업로드 이력 · 삭제 |
 
-To learn more about Next.js, take a look at the following resources:
+## 이 앱이 지키는 것
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**없는 것은 계산하지 않는다.** 영수증번호가 없으면 객단가·장바구니·연관구매를 비워두고, 왜 비었는지를
+화면에 적는다. 회원번호가 없으면 재구매를 만들지 않는다. 0으로 채우거나 줄 수로 나눠서 객단가라고
+부르지 않는다.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**연령·성별은 만들지 않는다.** POS에서 나오지 않기 때문이다. 대신 POS가 실제로 주는 것으로 손님을
+본다 — 언제 오는지, 얼마를 쓰는지, 몇 개를 사는지, 무엇과 함께 사는지.
 
-## Deploy on Vercel
+**같은 길이끼리 비교한다.** 이번 주가 2일치면 지난주도 2일치만 본다. 7일 전체와 견주면 화요일에
+보는 이번 주는 언제나 폭락으로 나온다. 달도 마찬가지.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**끝난 주만 추세로 쓴다.** "3주 연속 내렸다" 같은 판정에 진행 중인 주를 넣으면 멀쩡한 상품이 전부
+식는 것으로 잡힌다.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**출처를 붙인다.** 리포트 아래에 어느 파일 · 몇 행 · 어느 기간인지가 따라붙는다.
+
+## 열 이름을 코드에 박지 않는다
+
+심포니 프로(문구)와 F&B POS는 양식이 다르고, 양식은 언젠가 바뀐다. 그래서 파서에 열 이름을
+하드코딩하지 않고 **`/upload` 화면에서 사람이 고른다.** 고른 매핑은 POS 이름별로 저장돼서 다음
+업로드에 자동으로 붙는다. `lib/parse.ts`의 `HINTS`는 첫 추천을 만들 뿐이고 최종 판단이 아니다.
+
+필수 4개: 거래일시(또는 거래일자) · 상품명 · 수량 · 금액.
+있으면 화면이 더 열리는 것: 영수증번호 · 회원번호 · 매입처(작가) · 분류 · 현재고 · 할인 · 채널.
+
+## 구조
+
+```
+lib/types.ts      데이터 형태 + 열 매핑 정의
+lib/date.ts       한국 시간 고정. soldAt 은 "YYYY-MM-DDTHH:mm" 문자열이고 시간대 변환을 하지 않는다
+lib/parse.ts      엑셀 → 거래 줄. 버린 행을 이유와 함께 센다
+lib/analytics.ts  모든 집계. 없는 것은 null 로 돌려준다
+lib/signals.ts    "눈에 띈 것" 규칙. 문장마다 근거를 함께 만든다
+lib/store.ts      저장소. 지금은 .data/db.json 한 장
+lib/sample.ts     샘플 데이터 생성
+```
+
+`sale_line`이 전부다. 집계는 매번 계산하고 저장해두지 않는다 — 미리 합쳐두면 매핑을 고쳤을 때
+옛 숫자가 남는다.
+
+## 아직 안 한 것
+
+- **Supabase 드라이버** — 지금은 `.data/db.json`이다. 배포하려면 `lib/store.ts`에 Supabase 구현을
+  붙인다. 화면과 API는 이 파일의 함수만 부르므로 여기만 고치면 된다
+- **로그인** — 소정님 전용 PIN. 운영앱 `~/finedays-ops/src/lib/auth.ts` 방식을 옮긴다
+- **태그** — 카테고리에 손님 유형을 붙이고 태그별로 집계 (PRD 2장 결정 1-B)
+- **운영앱 대조** — `daily_sales`와 POS 상세를 맞춰보고 어긋난 날을 짚기
+- **층간 이동** — 회원번호가 양쪽 POS에 찍힐 때만
