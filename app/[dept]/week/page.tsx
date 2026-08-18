@@ -35,7 +35,7 @@ export default async function Page({
 }) {
   const { dept } = await params;
   const { w: wParam } = await searchParams;
-  const { department, seg, lines, uploads, sampleOnly, label } = await loadDept(dept);
+  const { department, seg, lines, dayLines, uploads, monthOnly, sampleOnly, label } = await loadDept(dept);
 
   const today = todayKst();
   const from = wParam && /^\d{4}-\d{2}-\d{2}$/.test(wParam) ? weekStart(wParam) : weekStart(today);
@@ -46,8 +46,27 @@ export default async function Page({
   // 7일 전체와 견주면 화요일에 보는 이번 주는 언제나 폭락으로 나온다
   const prev: Period = comparablePrevWeek(period.from, period.to);
 
-  const cur = slice(lines, period);
-  const prevLines = slice(lines, prev);
+  // 월 합계표에서 온 줄은 섞지 않는다 — 그 달 1일에 몰려 주간 숫자를 망친다
+  const cur = slice(dayLines, period);
+  const prevLines = slice(dayLines, prev);
+
+  if (monthOnly) {
+    return (
+      <>
+        <PageHead title={label + " 주간 리포트"} />
+        <div className="notice">
+          <strong>이 부서는 주간 리포트를 만들 수 없습니다.</strong> 올라온 파일이 상품별 월 합계표라
+          날짜·시각이 줄마다 없습니다. 한 달 안에서 언제 팔렸는지가 파일에 아예 담겨 있지 않아서, 주로
+          쪼개면 그건 계산이 아니라 지어내기가 됩니다.
+          <div style={{ marginTop: 8 }}>
+            대신 <Link href={`/${seg}/month`} style={{ textDecoration: "underline" }}>월간 리포트</Link>와{" "}
+            <Link href={`/${seg}/products`} style={{ textDecoration: "underline" }}>상품 표</Link>는 그대로
+            나옵니다. POS에서 일자별·거래별 리포트를 뽑아 올리면 이 화면이 열립니다.
+          </div>
+        </div>
+      </>
+    );
+  }
 
   if (lines.length === 0) {
     return (
@@ -70,11 +89,11 @@ export default async function Page({
   const sPrev = summarize(prevLines);
 
   // 요일 비교 — 이번 주 vs 최근 4주(이번 주 제외) 하루 평균
-  const base4 = slice(lines, { from: shiftDays(from, -28), to: shiftDays(from, -1) });
+  const base4 = slice(dayLines, { from: shiftDays(from, -28), to: shiftDays(from, -1) });
   const wdNow = byWeekday(cur);
   const wdBase = byWeekday(base4);
 
-  const heat = hourWeekdayHeatmap(slice(lines, { from: shiftDays(period.to, -27), to: period.to }));
+  const heat = hourWeekdayHeatmap(slice(dayLines, { from: shiftDays(period.to, -27), to: period.to }));
 
   const mv = movers(cur, prevLines);
   const risers = mv.filter((x) => x.delta > 0).slice(0, 10);
@@ -82,21 +101,22 @@ export default async function Page({
 
   // 처음 팔린 것 — 이번 주에 있고, 이번 주 이전 기록에는 없던 상품
   const before = new Set(
-    lines.filter((l) => dateOf(l.soldAt) < from).map((l) => l.productCode || l.productName)
+    dayLines.filter((l) => dateOf(l.soldAt) < from).map((l) => l.productCode || l.productName)
   );
   const firstSeen = byProduct(cur).filter((p) => !before.has(p.key));
 
   // 4주째 안 팔린 것 — 예전엔 팔렸는데 최근 4주 동안 0
   const recent4Keys = new Set(
-    slice(lines, { from: shiftDays(period.to, -27), to: period.to }).map(
+    slice(dayLines, { from: shiftDays(period.to, -27), to: period.to }).map(
       (l) => l.productCode || l.productName
     )
   );
-  const older = byProduct(lines.filter((l) => dateOf(l.soldAt) < shiftDays(period.to, -27)));
+  const older = byProduct(dayLines.filter((l) => dateOf(l.soldAt) < shiftDays(period.to, -27)));
   const dormant = older.filter((p) => !recent4Keys.has(p.key)).slice(0, 10);
 
   const signals = buildSignals({
     all: lines,
+    dayLines,
     department,
     period,
     prevPeriod: prev,

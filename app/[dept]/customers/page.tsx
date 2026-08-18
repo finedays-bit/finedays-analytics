@@ -30,12 +30,29 @@ export default async function Page({
 }) {
   const { dept } = await params;
   const sp = await searchParams;
-  const { seg, lines, uploads, sampleOnly, label } = await loadDept(dept);
+  const { seg, dayLines, uploads, monthOnly, sampleOnly, label } = await loadDept(dept);
 
   const r = RANGES.find((x) => x.key === sp.range) ?? RANGES[0];
   const today = todayKst();
   const period: Period = { from: shiftDays(today, -r.days), to: today };
-  const cur = slice(lines, period);
+  // 이 화면은 전부 시각·영수증 단위 계산이라 월 합계표 줄은 쓰지 않는다
+  const cur = slice(dayLines, period);
+
+  if (monthOnly) {
+    return (
+      <>
+        <PageHead title={label + " 소비형태"} />
+        <div className="notice">
+          <strong>이 화면은 만들 수 없습니다.</strong> 올라온 파일이 상품별 월 합계표라 거래시각도
+          영수증번호도 없습니다. 시간대·객단가·장바구니·함께 산 조합은 전부 거래 한 건 단위에서 나오는
+          것이라, 없는 데이터로 그리면 그림만 그럴듯하고 사실이 아닙니다.
+          <div style={{ marginTop: 8 }}>
+            POS에서 <strong>거래별(영수증별)</strong> 리포트를 뽑아 올리면 이 화면이 통째로 열립니다.
+          </div>
+        </div>
+      </>
+    );
+  }
 
   if (cur.length === 0) {
     return (

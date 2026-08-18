@@ -51,6 +51,13 @@ export type Upload = {
   mapping: ColumnMapping;
   /** 파싱 중 버린 행과 이유. 조용히 버리지 않는다 */
   skipped: { reason: string; count: number }[];
+  /**
+   * 이 파일이 어느 단위인가.
+   * "day"   — 거래일(또는 거래일시)이 줄마다 있다. 주간·시간대 분석이 된다
+   * "month" — 상품별 월 합계표다. 달 안에서는 아무것도 구분되지 않는다.
+   *           주간·요일·시간대·객단가 화면을 이 데이터로 만들지 않는다
+   */
+  granularity: "day" | "month";
 };
 
 /** POS 열 이름 → 우리 필드. 화면에서 고르고 저장해서 다음부터 자동으로 붙인다 */

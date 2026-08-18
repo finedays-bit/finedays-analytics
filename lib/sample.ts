@@ -180,6 +180,7 @@ function buildDept(dept: Department, weeks: number, seed: number) {
     uploadedAt: today + "T00:00",
     mapping: { posName: "샘플" },
     skipped: [],
+    granularity: "day",
   };
 
   return { upload, lines };

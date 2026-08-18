@@ -37,7 +37,7 @@ export default async function Page({
 }) {
   const { dept } = await params;
   const { m: mParam } = await searchParams;
-  const { department, seg, lines, uploads, sampleOnly, label } = await loadDept(dept);
+  const { department, seg, lines, dayLines, uploads, sampleOnly, label } = await loadDept(dept);
 
   const today = todayKst();
   const start = mParam && /^\d{4}-\d{2}$/.test(mParam) ? mParam + "-01" : monthStart(today);
@@ -115,6 +115,7 @@ export default async function Page({
 
   const signals = buildSignals({
     all: lines,
+    dayLines,
     department,
     period,
     prevPeriod: prev,

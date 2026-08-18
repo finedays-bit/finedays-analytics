@@ -47,6 +47,7 @@ export default function UploadClient({ savedMappings }: { savedMappings: ColumnM
   const [department, setDepartment] = useState<Department>("MD");
   const [posName, setPosName] = useState("심포니 프로");
   const [mapping, setMapping] = useState<ColumnMapping>({ posName: "심포니 프로" });
+  const [forcedMonth, setForcedMonth] = useState("");
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,7 +59,9 @@ export default function UploadClient({ savedMappings }: { savedMappings: ColumnM
     setFileName(file.name);
     try {
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: "array", cellDates: true });
+      // cellDates 를 켜면 SheetJS 가 만든 Date 를 다시 시간대 해석해야 한다.
+      // 꺼두면 엑셀 시리얼 숫자로 와서 toDateTime 이 UTC 산술로 정확히 푼다
+      const wb = XLSX.read(buf, { type: "array", raw: true });
       const parsed = wb.SheetNames.map((name) => {
         const matrix = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], {
           header: 1,
@@ -92,13 +95,18 @@ export default function UploadClient({ savedMappings }: { savedMappings: ColumnM
     setMapping(suggestMapping(sheets[i].headers, posName));
   }
 
+  // 날짜 열이 아예 없는 파일(상품별 월 합계표)일 때만 쓰는 값
+  const noDateColumn = !mapping.soldAt && !mapping.soldDate;
+  const monthMode = noDateColumn && forcedMonth.trim() !== "";
+
   const preview = useMemo(() => {
     if (!sheet) return null;
-    const errs = validateMapping(mapping);
+    const fm = noDateColumn ? forcedMonth.trim() : undefined;
+    const errs = validateMapping(mapping, fm);
     if (errs.length > 0) return { errs, result: null };
-    const res = parseRows(sheet.rows, mapping, department, "preview");
+    const res = parseRows(sheet.rows, mapping, department, "preview", fm || undefined);
     return { errs: [], result: res };
-  }, [sheet, mapping, department]);
+  }, [sheet, mapping, department, noDateColumn, forcedMonth]);
 
   const dates = useMemo(() => {
     const ls = preview?.result?.lines ?? [];
@@ -129,6 +137,7 @@ export default function UploadClient({ savedMappings }: { savedMappings: ColumnM
           toDate: dates.max,
           mapping: { ...mapping, posName },
           skipped: preview.result.skipped,
+          granularity: monthMode || preview.result.looksMonthly ? "month" : "day",
           lines: preview.result.lines,
         }),
       });
@@ -241,6 +250,24 @@ export default function UploadClient({ savedMappings }: { savedMappings: ColumnM
           없으면 진행이 안 되는 것입니다.
         </div>
 
+        {noDateColumn ? (
+          <div className="notice">
+            <strong>날짜 열이 없습니다.</strong> 상품별로 한 달치를 합쳐놓은 표로 보입니다. 이런 파일도
+            받지만, <strong>주간 리포트·요일·시간대·객단가는 만들지 않습니다</strong> — 달 안에서 언제
+            팔렸는지가 파일에 없기 때문입니다. 월간 리포트·상품 표·매입처별은 그대로 나옵니다.
+            <div style={{ marginTop: 10 }}>
+              이 파일은 어느 달인가요?{" "}
+              <input
+                type="text"
+                value={forcedMonth}
+                onChange={(e) => setForcedMonth(e.target.value)}
+                placeholder="2026-06"
+                style={{ width: 110 }}
+              />
+            </div>
+          </div>
+        ) : null}
+
         {ORDER.map((f) => (
           <div className="maprow" key={f}>
             <div className="fl">
@@ -312,7 +339,32 @@ export default function UploadClient({ savedMappings }: { savedMappings: ColumnM
               </div>
             ) : null}
 
-            {result.noTimeCount > 0 ? (
+            {result.suspectedTotalRow ? (
+              <div className="notice">
+                <strong>합계행이 살아남은 것 같습니다.</strong> &ldquo;
+                {result.suspectedTotalRow.name}&rdquo; 한 줄이 {fmtNum(result.suspectedTotalRow.amount)}원인데,
+                이건 나머지 줄을 전부 더한 값과 같습니다. 이대로 저장하면 매출이 두 배가 됩니다 — 그
+                줄을 지우고 다시 올려주세요.
+              </div>
+            ) : null}
+
+            {!monthMode && result.looksMonthly ? (
+              <div className="notice">
+                <strong>월 단위 파일로 저장합니다.</strong> 날짜 열은 있는데 값이 전부 그 달 1일 00:00
+                입니다. 실제로 1일에 팔린 것이 아니라 한 달치를 합친 숫자로 보입니다. 그래서 주간·시간대
+                화면은 이 데이터를 쓰지 않습니다.
+              </div>
+            ) : null}
+
+            {monthMode ? (
+              <div className="notice">
+                <strong>{forcedMonth} 한 달치로 저장됩니다.</strong> 모든 줄이 {forcedMonth}-01 로
+                찍히지만 실제로 그날 팔린 것이 아닙니다. 그래서 주간·시간대 화면은 이 데이터를 쓰지
+                않습니다.
+              </div>
+            ) : null}
+
+            {!monthMode && result.noTimeCount > 0 ? (
               <div className="notice">
                 <strong>시각이 없는 줄이 {fmtNum(result.noTimeCount)}개 있습니다.</strong> 00:00 으로
                 채웠습니다. 이 비율이 높으면 시간대 히트맵을 믿지 마세요 — 거래시각 열을 맞췄는지

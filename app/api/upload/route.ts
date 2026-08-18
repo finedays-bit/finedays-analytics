@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { saveUpload } from "@/lib/store";
 import type { SaleLine, Upload } from "@/lib/types";
 
-type Body = Omit<Upload, "id" | "rowCount" | "uploadedAt"> & { lines: SaleLine[] };
+type Body = Omit<Upload, "id" | "rowCount" | "uploadedAt" | "granularity"> & {
+  lines: SaleLine[];
+  granularity?: "day" | "month";
+};
 
 export async function POST(req: Request) {
   const body = (await req.json()) as Body;
@@ -32,6 +35,7 @@ export async function POST(req: Request) {
     uploadedAt: kst,
     mapping: body.mapping,
     skipped: body.skipped ?? [],
+    granularity: body.granularity === "month" ? "month" : "day",
   };
 
   await saveUpload(

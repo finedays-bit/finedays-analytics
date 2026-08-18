@@ -56,8 +56,27 @@ function weeklySeries(lines: SaleLine[], weeks: string[]) {
 const strictlyUp = (a: number[]) => a.every((v, i) => i === 0 || v > a[i - 1]);
 const strictlyDown = (a: number[]) => a.every((v, i) => i === 0 || v < a[i - 1]);
 
+/** 상품별 월 시계열. 날짜가 없는 월 합계표에서도 추세는 볼 수 있다 */
+function monthlySeries(lines: SaleLine[], months: string[]) {
+  const map = new Map<string, { name: string; qty: number[]; amount: number[] }>();
+  const idx = new Map(months.map((m, i) => [m, i]));
+  for (const l of lines) {
+    const i = idx.get(l.soldAt.slice(0, 7));
+    if (i == null) continue;
+    const key = l.productCode || l.productName;
+    let e = map.get(key);
+    if (!e)
+      map.set(key, (e = { name: l.productName, qty: Array(months.length).fill(0), amount: Array(months.length).fill(0) }));
+    e.qty[i] += l.qty;
+    e.amount[i] += l.amount;
+  }
+  return map;
+}
+
 export type SignalInput = {
   all: SaleLine[];
+  /** 날짜가 줄마다 있는 것만. 비어 있으면 주간·시간대 규칙을 아예 돌리지 않는다 */
+  dayLines?: SaleLine[];
   department: Department;
   period: Period;
   prevPeriod: Period;
@@ -65,15 +84,62 @@ export type SignalInput = {
   monthlyGoal?: number;
 };
 
-export function buildSignals({ all, department, period, prevPeriod, monthlyGoal }: SignalInput): Signal[] {
+export function buildSignals({
+  all,
+  dayLines,
+  department,
+  period,
+  prevPeriod,
+  monthlyGoal,
+}: SignalInput): Signal[] {
   const out: Signal[] = [];
+  const day = dayLines ?? all;
   const cur = slice(all, period);
   const prev = slice(all, prevPeriod);
   if (cur.length === 0) return out;
 
+  // 날짜가 줄마다 없는 파일(월 합계표)만 있을 때 — 볼 수 있는 것은 달 단위 추세뿐이다
+  if (day.length === 0) {
+    const months = [...new Set(all.map((l) => l.soldAt.slice(0, 7)))].sort();
+    if (months.length >= 3) {
+      const last3 = months.slice(-3);
+      const series = monthlySeries(all, last3);
+      const rising: { name: string; qty: number[] }[] = [];
+      const falling: { name: string; qty: number[] }[] = [];
+      for (const e of series.values()) {
+        if (strictlyUp(e.qty) && e.qty[2] >= 5) rising.push({ name: e.name, qty: e.qty });
+        if (strictlyDown(e.qty) && e.qty[0] >= 5) falling.push({ name: e.name, qty: e.qty });
+      }
+      const note = last3.join(" → ");
+      for (const p of rising.sort((a, b) => b.qty[2] - a.qty[2]).slice(0, 4))
+        out.push({
+          kind: "뜨는 것",
+          headline: `${p.name}${josa(p.name, "이/가")} 3개월 연속 올랐습니다`,
+          basis: `월 수량 ${p.qty.join(" → ")}개 · ${note}`,
+          tone: "up",
+        });
+      for (const p of falling.sort((a, b) => b.qty[0] - a.qty[0]).slice(0, 4))
+        out.push({
+          kind: "식는 것",
+          headline: `${p.name}${josa(p.name, "이/가")} 3개월 연속 내렸습니다`,
+          basis: `월 수량 ${p.qty.join(" → ")}개 · ${note}`,
+          tone: "down",
+        });
+    } else {
+      out.push({
+        kind: "데이터",
+        headline: "달이 3개는 있어야 추세를 말할 수 있습니다",
+        basis: `지금 올라온 달: ${months.join(", ") || "없음"}. 두 달까지는 증감만 보고 추세라고 부르지 않습니다`,
+        tone: "flat",
+      });
+    }
+    if (monthlyGoal && department === "FNB") out.push(...goalSignal(all, period, monthlyGoal));
+    return out;
+  }
+
   // ── 빈 시간대 ─────────────────────────────────────────
   // 최근 4주를 놓고 본다. 한 주만 보면 그날 하루 사정에 흔들린다
-  const recent4 = slice(all, { from: shiftDays(period.to, -27), to: period.to });
+  const recent4 = slice(day, { from: shiftDays(period.to, -27), to: period.to });
   const heat = hourWeekdayHeatmap(recent4);
   if (heat.mean > 0) {
     // 영업 전·후 시간을 "비어 있다"고 말하면 쓸모가 없다.
@@ -112,7 +178,7 @@ export function buildSignals({ all, department, period, prevPeriod, monthlyGoal 
   if (weekEnd(w0) > period.to) w0 = shiftDays(w0, -7);
   const weeks = [shiftDays(w0, -21), shiftDays(w0, -14), shiftDays(w0, -7), w0];
   const weekNote = `${weeks[1].slice(5)}~ 주부터 ${w0.slice(5)}~ 주까지 (끝난 주만)`;
-  const series = weeklySeries(all, weeks);
+  const series = weeklySeries(day, weeks);
 
   // 재고는 문구에만 있는 개념이다. F&B POS 에는 현재고 열이 없다 —
   // 재고를 조건으로 걸면 브런치 쪽에서는 이 신호가 아예 안 나온다.
@@ -173,7 +239,7 @@ export function buildSignals({ all, department, period, prevPeriod, monthlyGoal 
   }
 
   // ── 붙어 다니는 조합 ─────────────────────────────────
-  const pairs = associations(cur, 3, 3);
+  const pairs = associations(slice(day, period), 3, 3);
   if (pairs && pairs.length > 0) {
     for (const p of pairs.filter((x) => (x.lift ?? 0) > 1.2).slice(0, 2)) {
       out.push({
@@ -186,8 +252,8 @@ export function buildSignals({ all, department, period, prevPeriod, monthlyGoal 
   }
 
   // ── 객단가 이동 ───────────────────────────────────────
-  const tdNow = ticketDistribution(cur);
-  const tdPrev = ticketDistribution(prev);
+  const tdNow = ticketDistribution(slice(day, period));
+  const tdPrev = ticketDistribution(slice(day, prevPeriod));
   // 표본이 작으면 비중은 쉽게 흔들린다. 양쪽 다 최소 건수를 넘겨야 말한다
   if (tdNow && tdPrev && tdPrev.total >= 30 && tdNow.total >= 30) {
     const moved = tdNow.counts
@@ -204,26 +270,42 @@ export function buildSignals({ all, department, period, prevPeriod, monthlyGoal 
   }
 
   // ── 목표 격차 ─────────────────────────────────────────
-  if (monthlyGoal && department === "FNB") {
-    const mStart = period.to.slice(0, 7) + "-01";
-    const mtd = slice(all, { from: mStart, to: period.to });
-    const s = summarize(mtd);
-    const dayOfMonth = Number(period.to.slice(8, 10));
-    const daysInMonth = new Date(Number(period.to.slice(0, 4)), Number(period.to.slice(5, 7)), 0).getDate();
-    const pace = dayOfMonth > 0 ? Math.round((s.amount / dayOfMonth) * daysInMonth) : 0;
-    const gap = monthlyGoal - pace;
-    out.push({
-      kind: "목표",
-      headline:
-        gap > 0
-          ? `이번 달 페이스면 ${fmtWon(pace)}. 목표까지 ${fmtWon(gap)} 모자랍니다`
-          : `이번 달 페이스면 ${fmtWon(pace)}. 목표를 ${fmtWon(-gap)} 넘습니다`,
-      basis: `${mStart}~${period.to} 실적 ${fmtWon(s.amount)} ÷ ${dayOfMonth}일 × ${daysInMonth}일 · 목표 ${fmtWon(monthlyGoal)}`,
-      tone: gap > 0 ? "down" : "up",
-    });
-  }
+  if (monthlyGoal && department === "FNB") out.push(...goalSignal(all, period, monthlyGoal));
 
   return out;
+}
+
+/**
+ * 목표 대비. 달이 끝나지 않았으면 남은 날을 지금 페이스로 채워 넣어 본다.
+ * 월 합계표만 있을 때는 페이스를 계산하지 않는다 — 그 달이 며칠까지의 숫자인지 파일이 말해주지 않는다.
+ */
+function goalSignal(all: SaleLine[], period: Period, monthlyGoal: number): Signal[] {
+  const mStart = period.to.slice(0, 7) + "-01";
+  const s = summarize(slice(all, { from: mStart, to: period.to }));
+  if (s.amount === 0) return [];
+
+  const dayOfMonth = Number(period.to.slice(8, 10));
+  const daysInMonth = new Date(Number(period.to.slice(0, 4)), Number(period.to.slice(5, 7)), 0).getDate();
+  const complete = dayOfMonth >= daysInMonth;
+  const pace = complete ? s.amount : Math.round((s.amount / dayOfMonth) * daysInMonth);
+  const gap = monthlyGoal - pace;
+
+  return [
+    {
+      kind: "목표",
+      headline: complete
+        ? gap > 0
+          ? `${mStart.slice(0, 7)} 실적 ${fmtWon(s.amount)}. 목표까지 ${fmtWon(gap)} 모자랐습니다`
+          : `${mStart.slice(0, 7)} 실적 ${fmtWon(s.amount)}. 목표를 ${fmtWon(-gap)} 넘었습니다`
+        : gap > 0
+          ? `이번 달 페이스면 ${fmtWon(pace)}. 목표까지 ${fmtWon(gap)} 모자랍니다`
+          : `이번 달 페이스면 ${fmtWon(pace)}. 목표를 ${fmtWon(-gap)} 넘습니다`,
+      basis: complete
+        ? `${mStart}~${period.to} · 목표 ${fmtWon(monthlyGoal)}`
+        : `${mStart}~${period.to} 실적 ${fmtWon(s.amount)} ÷ ${dayOfMonth}일 × ${daysInMonth}일 · 목표 ${fmtWon(monthlyGoal)}`,
+      tone: gap > 0 ? "down" : "up",
+    },
+  ];
 }
 
 /**
