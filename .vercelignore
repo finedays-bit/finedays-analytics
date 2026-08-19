@@ -1,0 +1,7 @@
+# 올라가면 안 되는 것. .gitignore 로도 걸리지만 여기서 한 번 더 막는다.
+# .data/db.json 에는 실제 매출이 들어 있다.
+.data
+.env
+.env.*
+!.env.example
+.playwright-mcp
