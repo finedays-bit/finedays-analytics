@@ -1,4 +1,5 @@
-import "server-only";
+// 여기에는 'server-only' 를 걸지 않는다 — 적재 스크립트(scripts/load.mts)가 이 드라이버를
+// 직접 부르기 때문이다. 앱 코드는 lib/store/index.ts 를 거치고 거기에 걸려 있다.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { ColumnMapping, Department, SaleLine, Upload } from "../types";
 import type { Driver } from "./types";

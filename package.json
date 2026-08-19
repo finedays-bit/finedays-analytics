@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "load": "tsx scripts/load.mts"
+    "load": "tsx --env-file-if-exists=.env.local scripts/load.mts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",
