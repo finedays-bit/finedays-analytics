@@ -5,12 +5,16 @@ import { DEPT_LABEL } from "@/lib/types";
 import { isSample } from "@/lib/sample";
 import { fmtNum } from "@/lib/date";
 import { Card, Empty, PageHead } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
 
 export default async function Page() {
+  await requireUser();
   const uploads = await getUploads();
 
   async function remove(formData: FormData) {
     "use server";
+    // 서버 액션은 주소만 알면 부를 수 있다. 여기서도 다시 막는다
+    await requireUser();
     const id = String(formData.get("id"));
     await deleteUpload(id);
     revalidatePath("/uploads");

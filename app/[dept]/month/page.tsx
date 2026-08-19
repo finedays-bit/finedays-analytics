@@ -37,7 +37,8 @@ export default async function Page({
 }) {
   const { dept } = await params;
   const { m: mParam } = await searchParams;
-  const { department, seg, lines, dayLines, uploads, sampleOnly, label } = await loadDept(dept);
+  const { department, seg, lines, dayLines, uploads, sampleOnly, label, canSeeVendors } =
+    await loadDept(dept);
 
   const today = todayKst();
   const start = mParam && /^\d{4}-\d{2}$/.test(mParam) ? mParam + "-01" : monthStart(today);
@@ -87,7 +88,8 @@ export default async function Page({
   }
 
   const products = byProduct(cur);
-  const vendors = hasVendor(cur) ? byVendor(cur) : null;
+  // 정산으로 이어지는 숫자다. 직원 세션에서는 계산 자체를 하지 않는다
+  const vendors = canSeeVendors && hasVendor(cur) ? byVendor(cur) : null;
   const cats = byCategory(cur);
 
   // 롱테일 — 매출 상위 20% 상품이 전체의 몇 %인가
@@ -227,7 +229,9 @@ export default async function Page({
         ) : (
           <Card title="작가 · 매입처별">
             <Empty>
-              매입처(작가) 열이 매핑되지 않았습니다. 업로드할 때 그 열을 지정하면 이 표가 열립니다.
+              {canSeeVendors
+                ? "매입처(작가) 열이 매핑되지 않았습니다. 업로드할 때 그 열을 지정하면 이 표가 열립니다."
+                : "이 표는 소정님만 볼 수 있습니다."}
             </Empty>
           </Card>
         )}

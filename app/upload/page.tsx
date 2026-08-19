@@ -1,8 +1,10 @@
 import { getMappings } from "@/lib/store";
 import UploadClient from "@/components/UploadClient";
 import { PageHead } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
 
 export default async function Page() {
+  await requireUser();
   const savedMappings = await getMappings();
   return (
     <>

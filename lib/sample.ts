@@ -1,4 +1,4 @@
-import type { Db } from "./store";
+import type { Db } from "./store/local";
 import type { Department, SaleLine, Upload } from "./types";
 import { shiftDays, todayKst, weekdayOf } from "./date";
 
