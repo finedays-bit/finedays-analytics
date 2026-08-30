@@ -59,12 +59,14 @@ def build(data_path, out_path, pad_scale, keep_ko, cache):
 
     for idx, line in enumerate(lines, 1):
         print(f"  [{idx}/{len(lines)}] {line['no']} {line['sw']}", flush=True)
-        sw_fast = tts.speak(line["sw"], "sw", 1, cache)
-        # 구글 음성은 ttsspeed 로 이미 35%쯤 느려져서 조금만 더 늘리면 된다.
-        # ElevenLabs 는 그 손잡이가 없으니 여기서 다 늘린다.
-        sw_slow = tts.speak(line["sw"], "sw", 0.24, cache,
-                            stretch=0.68 if tts.uses_eleven() else 0.85)
-        spoken = tts.duration(sw_fast)
+        # 기본 속도부터 이미 느리게 간다. 원어민 속도로 들려주면 초급자는 음절을
+        # 구분하지 못하고, 강세가 어디 붙는지도 들리지 않는다.
+        # 구글 음성은 ttsspeed 를 내리면 20%쯤 느려지고 나머지는 rubberband 로,
+        # ElevenLabs 는 그 손잡이가 없어 전부 rubberband 로 늘린다.
+        eleven = tts.uses_eleven()
+        sw_base = tts.speak(line["sw"], "sw", 0.24, cache, stretch=0.72 if eleven else 0.85)
+        sw_slow = tts.speak(line["sw"], "sw", 0.24, cache, stretch=0.60 if eleven else 0.72)
+        spoken = tts.duration(sw_base)
 
         png = lambda step, tag="": slides.render(
             line, data, step, os.path.join(frames_dir, f"{line['no']}-{step}{tag}.png"))
@@ -74,7 +76,7 @@ def build(data_path, out_path, pad_scale, keep_ko, cache):
             add(ko, png(0))
             add(tts.silence(0.3, cache), png(0), 0.3)
 
-        add(sw_fast, png(1))
+        add(sw_base, png(1))
         add(tts.silence(0.35, cache), png(1), 0.35)
         add(sw_slow, png(2))
         add(tts.silence(0.3, cache), png(2), 0.3)
@@ -89,7 +91,7 @@ def build(data_path, out_path, pad_scale, keep_ko, cache):
                 remain=(k * chunk, gap))
             add(tts.silence(chunk, cache), frame, chunk)
 
-        add(sw_fast, png(4))
+        add(sw_base, png(4))
         add(tts.silence(0.7, cache), png(4), 0.7)
 
     outro = slides.render_outro(data, os.path.join(frames_dir, "outro.png"))
@@ -117,7 +119,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data")
     ap.add_argument("-o", "--out", default="out/practice.mp4")
-    ap.add_argument("--pad", type=float, default=1.5,
+    ap.add_argument("--pad", type=float, default=1.2,
                     help="따라 말하기 구간 = 원어민 발화 길이 x 이 값 + 0.6초")
     ap.add_argument("--no-korean", action="store_true", help="한국어 뜻 음성을 넣지 않는다")
     ap.add_argument("--cache", default=".cache")

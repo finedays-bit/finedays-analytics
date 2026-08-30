@@ -12,22 +12,19 @@ ENDPOINT = "https://translate.googleapis.com/translate_tts"
 ELEVEN_ENDPOINT = "https://api.elevenlabs.io/v1/text-to-speech"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"
 
-# 목소리를 굵고 따뜻하게. asetrate 로 피치를 내리고 atempo 로 길이를 되돌린다
-# (asetrate 만 쓰면 말이 느려진다). 그 뒤 가슴 울림(170Hz) · 웅웅거림 정리(350Hz) ·
-# 또렷함(2.8kHz) · 작은 방 울림 · 컴프레서 순서.
-WARM_SW = (
-    "asetrate=44100*{p},aresample=44100,atempo={t},"
-    "equalizer=f=170:width_type=q:w=0.9:g=4.5,"
-    "equalizer=f=350:width_type=q:w=1.0:g=-2.5,"
-    "equalizer=f=2800:width_type=q:w=1.5:g=2.5,"
-    "aecho=0.88:0.7:55|115:0.16|0.08,"
-    "acompressor=threshold=-18dB:ratio=3:attack=8:release=180:makeup=2,"
-    "alimiter=limit=0.95"
+# 손을 거의 대지 않는다. 앞선 판에서는 피치를 내리고 aecho 로 울림을 넣었는데,
+# aecho 는 55ms/115ms 짜리 콤 필터라 목소리에 금속성이 붙고, 피치 다운(asetrate)
+# 뒤에 다시 atempo 로 길이를 되돌리는 과정에서 워블이 생겼다. 둘 다 "기계적"으로
+# 들리는 원인이라 걷어냈다. 남긴 것은 낭독 음성이 얇게 들리는 것만 메우는 정도다.
+VOICE_SW = (
+    "highpass=f=85,"                                        # 저역 웅웅거림
+    "equalizer=f=220:width_type=q:w=0.8:g=2.0,"              # 목소리의 두께
+    "equalizer=f=420:width_type=q:w=1.2:g=-1.5,"             # 먹먹함 정리
+    "equalizer=f=3200:width_type=q:w=1.4:g=1.5,"             # 자음의 또렷함
+    "acompressor=threshold=-20dB:ratio=2:attack=15:release=250:makeup=1.5"
 )
-# 한국어 뜻은 안내 음성이라 손대지 않고 조금 낮춘 소리로만 둔다.
-WARM_KO = "equalizer=f=200:width_type=q:w=1:g=2,acompressor=threshold=-18dB:ratio=2.5:makeup=1,volume=0.72"
-
-PITCH = 0.93  # 7% 낮춤
+# 한국어 뜻은 안내 음성이라 조금 물러나 있게만 한다.
+VOICE_KO = "equalizer=f=220:width_type=q:w=1:g=1.5,acompressor=threshold=-20dB:ratio=2:makeup=1,volume=0.7"
 
 
 def uses_eleven():
@@ -97,10 +94,13 @@ def speak(text, lang, speed, cache_dir, warm=True, stretch=1.0):
     """
     os.makedirs(cache_dir, exist_ok=True)
     backend = "eleven" if (lang == "sw" and os.environ.get("ELEVENLABS_API_KEY")) else "google"
+    # 받아온 원본과 후처리 결과는 따로 캐시한다. 같은 문장을 속도만 달리해 두 번
+    # 쓰기 때문에, 키를 하나로 묶으면 똑같은 음성을 두 번 받아온다.
+    raw_key = hashlib.md5(f"{text}|{lang}|{speed}|{backend}".encode()).hexdigest()[:16]
     key = hashlib.md5(
-        f"{text}|{lang}|{speed}|{warm}|{PITCH}|{stretch}|{backend}".encode()
+        f"{text}|{lang}|{speed}|{warm}|{stretch}|{backend}|v2".encode()
     ).hexdigest()[:16]
-    raw = os.path.join(cache_dir, f"{key}.mp3")
+    raw = os.path.join(cache_dir, f"{raw_key}.mp3")
     wav = os.path.join(cache_dir, f"{key}.wav")
     if os.path.exists(wav):
         return wav
@@ -111,13 +111,12 @@ def speak(text, lang, speed, cache_dir, warm=True, stretch=1.0):
             _fetch(text, lang, speed, raw)
             time.sleep(0.6)
 
-    if warm:
-        pitch = 1.0 if os.environ.get("ELEVENLABS_API_KEY") else PITCH
-        chain = WARM_SW.format(p=pitch, t=round(1 / pitch, 4))
-    else:
-        chain = WARM_KO
+    chain = VOICE_SW if warm else VOICE_KO
     if stretch != 1.0:
-        chain += f",atempo={stretch}"
+        # rubberband 는 늘리면서 포먼트를 지킨다. atempo 로 같은 만큼 늘리면
+        # 모음이 번지면서 합성음 티가 난다.
+        chain += (f",rubberband=tempo={stretch}:pitch=1:formant=preserved"
+                  f":transients=smooth:detector=soft:pitchq=quality")
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", raw,
          "-af", chain, "-ar", "44100", "-ac", "1", wav],
