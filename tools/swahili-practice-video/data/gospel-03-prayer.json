@@ -1,0 +1,25 @@
+{
+  "series": "스와힐리어 복음 · 기도 · 찬양 표현 66",
+  "title": "기도와 축복",
+  "subtitle": "Maombi na Baraka",
+  "page": "3 / 4",
+  "theme": "blue",
+  "lines": [
+    {"no": "035", "ko_read": "투옴베 파모자.", "sw": "Tuombe pamoja.", "ko": "함께 기도합시다."},
+    {"no": "036", "ko_read": "나웨자 쿠쿠옴베아?", "sw": "Naweza kukuombea?", "ko": "당신을 위해 기도해도 될까요?"},
+    {"no": "037", "ko_read": "니타쿠옴베아.", "sw": "Nitakuombea.", "ko": "당신을 위해 기도하겠습니다."},
+    {"no": "038", "ko_read": "바바 예투 울리예 음빙구니.", "sw": "Baba yetu uliye mbinguni.", "ko": "하늘에 계신 우리 아버지여."},
+    {"no": "039", "ko_read": "지나 라코 리투쿠즈웨.", "sw": "Jina lako litukuzwe.", "ko": "이름이 거룩히 여김을 받으시오며."},
+    {"no": "040", "ko_read": "마펜지 야코 야티미즈웨.", "sw": "Mapenzi yako yatimizwe.", "ko": "주님의 뜻이 이루어지이다."},
+    {"no": "041", "ko_read": "아산테 뭉구 콰 시쿠 히.", "sw": "Asante Mungu kwa siku hii.", "ko": "하나님, 오늘 하루 감사합니다."},
+    {"no": "042", "ko_read": "니사메헤 담비 장구.", "sw": "Nisamehe dhambi zangu.", "ko": "제 죄를 용서해 주세요."},
+    {"no": "043", "ko_read": "니옹고제, 브와나.", "sw": "Niongoze, Bwana.", "ko": "주님, 저를 인도해 주세요."},
+    {"no": "044", "ko_read": "니페 아마니 모요니.", "sw": "Nipe amani moyoni.", "ko": "마음에 평안을 주세요."},
+    {"no": "045", "ko_read": "니페 응구부 나 이마니.", "sw": "Nipe nguvu na imani.", "ko": "힘과 믿음을 주세요."},
+    {"no": "046", "ko_read": "폰야 음곤즈와 후유.", "sw": "Ponya mgonjwa huyu.", "ko": "이 아픈 사람을 고쳐 주세요."},
+    {"no": "047", "ko_read": "린다 파밀리아 양구.", "sw": "Linda familia yangu.", "ko": "제 가족을 지켜 주세요."},
+    {"no": "048", "ko_read": "로호 므타카티푸 아니타왈레.", "sw": "Roho Mtakatifu anitawale.", "ko": "성령님이 저를 다스리소서."},
+    {"no": "049", "ko_read": "니나옴바 콰 지나 라 예수.", "sw": "Ninaomba kwa jina la Yesu.", "ko": "예수님의 이름으로 기도합니다."},
+    {"no": "050", "ko_read": "브와나 아쿠바리키 나 쿠쿨린다.", "sw": "Bwana akubariki na kukulinda.", "ko": "주님이 당신을 축복하고 지키시길."}
+  ]
+}
